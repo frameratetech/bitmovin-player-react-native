@@ -9,9 +9,13 @@ import com.bitmovin.player.reactnative.offline.OfflineContentManagerBridge
 import com.bitmovin.player.reactnative.offline.OfflineDownloadRequest
 import com.facebook.react.bridge.*
 import com.facebook.react.module.annotations.ReactModule
+import android.os.Environment
+import android.util.Log
+import java.io.File
 import java.security.InvalidParameterException
 
 private const val OFFLINE_MODULE = "BitmovinOfflineModule"
+private const val TAG = "BitmovinOfflineModule"
 
 @ReactModule(name = OFFLINE_MODULE)
 class OfflineModule(context: ReactApplicationContext) : BitmovinBaseModule(context) {
@@ -25,6 +29,58 @@ class OfflineModule(context: ReactApplicationContext) : BitmovinBaseModule(conte
      * JS exported module name.
      */
     override fun getName() = OFFLINE_MODULE
+
+    /**
+     * Get the external SD card storage path for offline content.
+     * This follows the pattern used by Smart On Demand for institutional environments.
+     */
+    private fun getExternalStoragePath(): String {
+        return try {
+            // Method 1: Try to find external storage using getExternalFilesDirs
+            val externalDirs = context.getExternalFilesDirs(null)
+            var sdAppDir: File? = null
+            
+            for (dir in externalDirs) {
+                if (dir != null && !Environment.isExternalStorageEmulated(dir)) {
+                    sdAppDir = dir
+                    break
+                }
+            }
+            
+            if (sdAppDir != null) {
+                // Use the app-specific directory on SD card for offline content
+                val offlineDir = File(sdAppDir, "bitmovin_offline_content")
+                if (!offlineDir.exists()) {
+                    offlineDir.mkdirs()
+                }
+                Log.d(TAG, "Using external storage path: ${offlineDir.absolutePath}")
+                return offlineDir.absolutePath
+            }
+            
+            // Method 2: Fallback to manual SD card path construction
+            // This matches the pattern: /sdcard/user/0/{package}/cache -> /sdcard/user/0/{package}/files/bitmovin_offline_content
+            val internalCachePath = context.cacheDir.path
+            val sdCardPath = internalCachePath.replace("/data", "/storage")
+                .replace("/cache", "/files/bitmovin_offline_content")
+            
+            val sdCardDir = File(sdCardPath)
+            if (!sdCardDir.exists()) {
+                sdCardDir.mkdirs()
+            }
+            
+            Log.d(TAG, "Using constructed SD card path: $sdCardPath")
+            return sdCardPath
+            
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to create external storage path, falling back to internal cache", e)
+            // Fallback to internal storage with subdirectory
+            val fallbackPath = File(context.cacheDir, "bitmovin_offline_content")
+            if (!fallbackPath.exists()) {
+                fallbackPath.mkdirs()
+            }
+            return fallbackPath.absolutePath
+        }
+    }
 
     /**
      * Fetches the `OfflineManager` instance associated with `nativeId` from the internal offline managers.
@@ -72,12 +128,16 @@ class OfflineModule(context: ReactApplicationContext) : BitmovinBaseModule(conte
 
             sourceConfig.drmConfig = context.drmModule?.getConfig(drmNativeId)
 
+            // Use external storage path instead of internal cache
+            val storagePath = getExternalStoragePath()
+            Log.d(TAG, "Initializing offline content manager with storage path: $storagePath")
+
             offlineContentManagerBridges[nativeId] = OfflineContentManagerBridge(
                 nativeId,
                 context,
                 identifier,
                 sourceConfig,
-                context.cacheDir.path,
+                storagePath, // Changed from context.cacheDir.path to external SD card path
             )
         }
     }
