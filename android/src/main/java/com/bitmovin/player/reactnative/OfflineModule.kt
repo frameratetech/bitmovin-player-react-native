@@ -51,24 +51,24 @@ class OfflineModule(context: ReactApplicationContext) : BitmovinBaseModule(conte
                 // Use the app-specific directory on SD card for offline content
                 val offlineDir = File(sdAppDir, "bitmovin_offline_content")
                 if (!offlineDir.exists()) {
-                    offlineDir.mkdirs()
+                    val created = offlineDir.mkdirs()
+                    Log.d(TAG, "Created external storage directory: ${offlineDir.absolutePath}, success: $created")
                 }
-                Log.d(TAG, "Using external storage path: ${offlineDir.absolutePath}")
+                Log.d(TAG, "Using external storage path (method 1): ${offlineDir.absolutePath}")
                 return offlineDir.absolutePath
             }
             
-            // Method 2: Fallback to manual SD card path construction
-            // This matches the pattern: /sdcard/user/0/{package}/cache -> /sdcard/user/0/{package}/files/bitmovin_offline_content
-            val internalCachePath = context.cacheDir.path
-            val sdCardPath = internalCachePath.replace("/data", "/storage")
-                .replace("/cache", "/files/bitmovin_offline_content")
+            // Method 2: Use the simple /sdcard/Android/data/{package}/files approach
+            val packageName = context.packageName
+            val sdCardPath = "/sdcard/Android/data/$packageName/files/bitmovin_offline_content"
             
             val sdCardDir = File(sdCardPath)
             if (!sdCardDir.exists()) {
-                sdCardDir.mkdirs()
+                val created = sdCardDir.mkdirs()
+                Log.d(TAG, "Created SD card directory: $sdCardPath, success: $created")
             }
             
-            Log.d(TAG, "Using constructed SD card path: $sdCardPath")
+            Log.d(TAG, "Using external storage path (method 2): $sdCardPath")
             return sdCardPath
             
         } catch (e: Exception) {
@@ -78,6 +78,7 @@ class OfflineModule(context: ReactApplicationContext) : BitmovinBaseModule(conte
             if (!fallbackPath.exists()) {
                 fallbackPath.mkdirs()
             }
+            Log.d(TAG, "Using fallback internal path: ${fallbackPath.absolutePath}")
             return fallbackPath.absolutePath
         }
     }
